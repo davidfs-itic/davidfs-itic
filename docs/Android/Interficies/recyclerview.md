@@ -287,7 +287,7 @@ class MainActivity : AppCompatActivity() {
         recyclerView = findViewById(R.id.recyclerView)
 
         // 2. Configurar LayoutManager (com es col·loquen les files)
-        recyclerView.layoutManager = LinearLayoutManager(requireContext())
+        recyclerView.layoutManager = LinearLayoutManager(this)
 
         // 3. Crear llista de dades (des de DataSource o directament)
         val items = DataSource.items
@@ -311,9 +311,9 @@ class MainActivity : AppCompatActivity() {
 }
 ```
 
-Tot i que s'utilitza una funció (anomenada callback) per passar la lògica de gestió del click en un ítem (recordem que això ho gestiona el ViewHolder), no és una pràctica recomanada. Està aquí per simplicitat.
+L'Adapter rep una funció (callback) per avisar l'Activity quan es clica una fila (recordem que el clic el detecta el ViewHolder). El tipus `(MyItem) -> Unit` és una abstracció: l'Adapter no sap qui hi ha a l'altra banda, de manera que es pot reutilitzar en qualsevol Activity o Fragment.
 
-Veieu "Exemple inversió de dependències amb RecyclerView" a l'apartat Arquitectura
+Per veure per què aquesta solució segueix el principi d'inversió de dependències, i quan convé substituir-la per una interfície (per exemple, amb clic, clic llarg i eliminar), vegeu [Inversió de dependències amb el RecyclerView](../Arquitectura/recyclerinversio.md).
 
 
 
