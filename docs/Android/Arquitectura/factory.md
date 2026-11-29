@@ -99,33 +99,60 @@ S'oculta:
 #### 1. La Classe Concreta
 El Factory amaga l'existència (i el nom) de les classes que implementen la interfície del producte.
 
-- Sense Factory: El l'Activity hauria de fer:
+- Sense Factory: L'Activity hauria de fer:
         
     ```Kotlin
     val notification: AppNotification = SimpleNotification(data.text) // Necessita saber el nom exacte
     ```
-- Amb Factory: El l'Activity només veu el tipus d'entrada (NotificationType) i el tipus de sortida (AppNotification).
+- Amb Factory: L'Activity només veu el tipus d'entrada (NotificationType) i el tipus de sortida (AppNotification).
     ```Kotlin
     val notification: AppNotification = NotificationFactory.createNotification(type) // No coneix SimpleNotification
     ```
     
 #### 2. La Lògica Complexa de Construcció
-l Factory s'utilitza per amagar tota la lògica de configuració interna necessària per construir la instància.
-- Sense Factory
+El Factory s'utilitza per amagar tota la lògica de configuració interna necessària per construir la instància.
 
-    ```kotlin 
-    // El client s'ha de preocupar: 
-    val builder = NotificationCompat.Builder(context, CHANNEL_ID) 
-        .setContentTitle("New message") 
-        .setContentText(data.text) 
-        .setSmallIcon(R.drawable.ic_noti) // ... 10 línies de configuració més 
+- Sense Factory: l'Activity s'ha de preocupar de tots els detalls (canal, icona, `PendingIntent`, `NotificationManager`...), i aquest codi es repeteix a cada lloc on es mostra una notificació.
+
     ```kotlin
+    // Dins de l'Activity
+    val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        .setContentTitle("Nou missatge")
+        .setContentText(data.text)
+        .setSmallIcon(R.drawable.ic_noti)
+        .setAutoCancel(true)
+        .build()
 
- - Amb Factory (Lògica oculta)
-    ```kotlin 
-    // El client només subministra les dades:
-    val notification = NotificationFactory.createNotification(type)
+    NotificationManagerCompat.from(context).notify(1, notification)
     ```
+
+- Amb Factory: l'Activity només subministra les dades.
+
+    ```kotlin
+    // Dins de l'Activity
+    val notification = NotificationFactory.createNotification(type)
+    notification.show(context)
+    ```
+
+    El `Builder` no desapareix: es trasllada dins del producte concret, en aquest cas `SimpleNotification`. Així la configuració queda en un sol lloc.
+
+    ```kotlin
+    class SimpleNotification(private val message: String) : AppNotification {
+        override fun show(context: Context) {
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setContentTitle("Nou missatge")
+                .setContentText(message)
+                .setSmallIcon(R.drawable.ic_noti)
+                .setAutoCancel(true)
+                .build()
+
+            NotificationManagerCompat.from(context).notify(1, notification)
+        }
+    }
+    ```
+
+!!! info "On és la lògica de construcció?"
+    El `NotificationFactory` només decideix **quina** classe crear (el `when`). La configuració concreta (el `Builder`) la fa cada producte dins del seu mètode `show()`. El que importa és que el client no veu cap d'aquests dos detalls.
 
 
 ### Exemple de Més Ocultació
