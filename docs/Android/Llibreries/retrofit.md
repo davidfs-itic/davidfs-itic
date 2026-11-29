@@ -201,10 +201,21 @@ viewModelScope.launch {
         } else {
             Log.e("API", "Error HTTP: ${response.code()}")
         }
+    } catch (e: CancellationException) {
+        throw e                                   // Deixem que la cancel·lació segueixi el seu curs
+    } catch (e: IOException) {
+        Log.e("API", "Error de connexió", e)
     } catch (e: Exception) {
-        Log.e("API", "Error de connexió")
+        Log.e("API", "Error inesperat", e)        // Per exemple, un JSON mal format
     }
 }
+```
+
+Imports necessaris:
+
+```kotlin
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 ```
 
 #### Explicació
@@ -212,50 +223,46 @@ viewModelScope.launch {
 `viewModelScope.launch { ... }`
 
 - Executa el codi dins d'una corrutina.
-- viewModelScope està lligat al cicle de vida del ViewModel.
- - Quan el ViewModel es destrueix, la corrutina es cancel·la automàticament.
- - Evita fuites de memòria (memory leaks).
-
-`try { ... } catch (e: Exception)`
-
-- Permet capturar errors de xarxa o connexió.
-- Retrofit llança excepcions en casos com:
-- Sense connexió a internet
-- Timeout
-- Servidor inabastable
+- `viewModelScope` està lligat al cicle de vida del ViewModel: quan el ViewModel es destrueix, la corrutina es cancel·la automàticament.
+- Així no es continua fent una petició que ja no interessa ni s'intenta actualitzar una pantalla que ja no existeix.
 
 `val response = ItemAPI.API().llistaItems()`
 
-- Crida a l'API mitjançant Retrofit.
-- Aquesta funció és suspend, per tant:
-    - No bloqueja el fil principal
-    - S'executa en segon pla
-- API() retorna la instància Singleton del servei.
-
+- Crida a l'API mitjançant Retrofit. `API()` retorna la instància Singleton del servei.
+- `llistaItems()` és una funció `suspend`: mentre s'espera la resposta, la corrutina se suspèn i el fil principal queda lliure.
+- La corrutina continua al fil principal. És Retrofit qui fa la petició de xarxa en els seus propis fils, i per això es pot cridar sense `withContext(Dispatchers.IO)`: és *main-safe*. Vegeu [Corrutines: Dispatchers](../Kotlin/coroutines.md#4-dispatchers-on-sexecuta-el-codi).
 
 `if (response.isSuccessful)`
 
-- Comprova si el servidor ha retornat un codi HTTP entre 200 i 299.
-- Només en aquest cas es considera una resposta correcta.
-- val items = response.body() ?: emptyList()
-- response.body() conté la llista d'Item rebuda.
-- Pot ser null si el servidor no envia cos.
-- L'operador ?: evita errors retornant una llista buida.
+- Comprova si el servidor ha retornat un codi HTTP entre 200 i 299. Només en aquest cas es considera una resposta correcta.
+- `response.body()` conté la llista d'`Item` rebuda. Pot ser `null` si el servidor no envia cos, i l'operador `?:` retorna una llista buida en aquest cas.
 
 `else { Log.e("API", "Error HTTP: ${response.code()}") }`
 
-- Gestiona errors HTTP com:
-- 404 → recurs no trobat
-- 500 → error del servidor
-- response.code() retorna el codi HTTP.
+- Gestiona els errors HTTP, com ara:
+    - 404: recurs no trobat
+    - 500: error del servidor
+- `response.code()` retorna el codi HTTP.
+- Com que el servei retorna `Response<T>`, Retrofit **no llança excepcions** per als errors HTTP: s'han de comprovar amb `isSuccessful`.
+
+`catch (e: CancellationException) { throw e }`
+
+- Quan la corrutina es cancel·la (per exemple, perquè el ViewModel s'ha destruït), la funció `suspend` llança una `CancellationException`.
+- Si la capturéssim amb el `catch (e: Exception)` de més avall, la corrutina no s'assabentaria que l'han cancel·lada: escriuria un error fals al log i, si hi hagués més codi després, continuaria executant-se.
+- Per això la tornem a llançar. Ha d'anar **abans** del `catch (e: Exception)`, perquè els `catch` es comproven en ordre. Vegeu [Corrutines: Gestió d'errors](../Kotlin/coroutines.md#7-gestio-derrors).
+
+`catch (e: IOException)`
+
+- Captura els errors de xarxa, que no són errors HTTP perquè no s'ha arribat a rebre cap resposta del servidor:
+    - Sense connexió a internet
+    - Timeout (`SocketTimeoutException`)
+    - Error de DNS (`UnknownHostException`)
+    - Servidor inabastable
 
 `catch (e: Exception)`
 
-- Captura errors que no són HTTP.
-- Errors típics:
-- Connexió fallida
-- Tall de xarxa
-- Error DNS
+- Captura la resta d'errors. Per exemple, si el servidor retorna un JSON que no correspon amb la classe `Item`, Gson llança una `JsonSyntaxException`, que no és una `IOException`.
+- Sense aquest `catch`, l'app es tancaria.
 
 
 ## 7. Retrofit sense certificats (NOMES PER A DEBUG)
@@ -342,9 +349,8 @@ import javax.net.ssl.X509TrustManager
 
 ## 8. Altra informació
 
-[**Veure Kotlin/Anotadors**](https://davidfs-itic.github.io/davidfs-itic/Android/Kotlin/anotadors.md)
-
-[**Veure Kotlin/Corrutines**](https://davidfs-itic.github.io/davidfs-itic/Android/Kotlin/corrutines.md)
+- [Anotadors](../Kotlin/anotadors.md)
+- [Corrutines](../Kotlin/coroutines.md)
 
 
 
