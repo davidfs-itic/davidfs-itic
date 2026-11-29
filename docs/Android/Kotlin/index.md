@@ -9,6 +9,7 @@ Continguts:
 - [Null Safety: ](./nullsafety.md)
 - [Col·leccions i operadors funcionals:](./colleccions.md)
 - [Funcions d'extensió:](./fextensio.md)
+- [Delegats:](./delegats.md)
 - [LiveData: ](./livedata.md)
 - [Corrutines:](./coroutines.md)
 - [Flows:](./flows.md)

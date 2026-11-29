@@ -109,6 +109,8 @@ fun MyState(modifier: Modifier) {
 
 El comportament és idèntic a l'exemple anterior (el valor es continua guardant en un `State<Int>` observable i persistent), però el codi queda més net: es llegeix i s'escriu `numero` directament, com si fos una variable normal, sense haver de repetir `.value` a cada línia.
 
+Per entendre com funciona `by` per dins (i per què calen els imports `getValue` i `setValue`), vegeu [Delegats](../../Kotlin/delegats.md#by-remember-mutablestateof-a-compose).
+
 ## 3. State hoisting
 
 Fins ara, els estats vistos estan emmagatzemats **dins** del mateix composable que els fa servir. Però sovint interessa que aquest valor estigui disponible també fora d'aquell composable en concret: per exemple, perquè el necessiten diversos composables germans, o perquè s'ha de guardar en un `ViewModel` o en una altra classe.
