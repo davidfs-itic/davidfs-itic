@@ -94,7 +94,7 @@ Els noms dels atributs han de coincidir amb els camps del JSON.
 
 
 
-## 6. Implementació 
+## 6. Implementació: llegir dades (GET)
 
 ### 6.1 Interfície `ItemService`
 
@@ -265,7 +265,226 @@ import kotlinx.coroutines.CancellationException
 - Sense aquest `catch`, l'app es tancaria.
 
 
-## 7. Retrofit sense certificats (NOMES PER A DEBUG)
+## 7. Enviar i modificar dades (POST, PUT, DELETE)
+
+Fins ara només hem llegit dades amb `GET`. Per crear, modificar o esborrar elements fem servir altres mètodes HTTP, i Retrofit té una anotació per a cadascun.
+
+### 7.1 Endpoints d'exemple
+
+Suposem que la nostra API també té aquests endpoints:
+
+| Mètode | Endpoint | Què fa | Body enviat | Resposta |
+|---|---|---|---|---|
+| `POST` | `items/` | Crea un item | Item sense `id` | 201 i l'item creat |
+| `PUT` | `items/{id}` | Modifica un item | Item modificat | 200 i l'item modificat |
+| `DELETE` | `items/{id}` | Esborra un item | Cap | 204 sense contingut |
+
+
+### 7.2 L'anotació `@Body`
+
+El **body** (cos) d'una petició són les dades que enviem al servidor. Amb l'anotació `@Body` indiquem quin paràmetre s'ha d'enviar, i Gson converteix l'objecte Kotlin a JSON. És el procés invers del que fa amb les respostes.
+
+Quan creem un item encara no té `id`, perquè l'assigna el servidor. Per això creem una altra **data class**:
+
+```kotlin
+data class ItemNou(
+    val nom: String,
+    val descripcio: String
+)
+```
+
+Aquest objecte:
+
+```kotlin
+ItemNou(nom = "Item 3", descripcio = "Descripció del tercer item")
+```
+
+S'envia al servidor com aquest JSON:
+
+```json
+{
+  "nom": "Item 3",
+  "descripcio": "Descripció del tercer item"
+}
+```
+
+
+### 7.3 Crear un element (POST)
+
+Afegim la funció a la interfície `ItemService`:
+
+```kotlin
+@POST("items/")
+suspend fun creaItem(@Body item: ItemNou): Response<Item>
+```
+
+- `@POST("items/")` indica una petició HTTP **POST** a l'endpoint `/items/`.
+- `@Body item: ItemNou` és l'objecte que s'envia al body de la petició.
+- `Response<Item>` conté l'item que retorna el servidor, ja amb l'`id` assignat.
+
+
+### 7.4 Modificar un element (PUT)
+
+```kotlin
+@PUT("items/{id}")
+suspend fun modificaItem(
+    @Path("id") id: Int,
+    @Body item: Item
+): Response<Item>
+```
+
+Combina les dues anotacions:
+
+- `@Path("id")` indica a la URL **quin** item volem modificar.
+- `@Body` conté les **dades noves** de l'item.
+
+
+### 7.5 Esborrar un element (DELETE)
+
+```kotlin
+@DELETE("items/{id}")
+suspend fun esborraItem(@Path("id") id: Int): Response<Unit>
+```
+
+- No cal body: l'`id` de la URL ja indica quin item s'ha d'esborrar.
+- `Response<Unit>` indica que no esperem cap dada de tornada, només el codi HTTP per saber si ha anat bé.
+
+
+### 7.6 Exemple d'ús en un ViewModel
+
+Les crides es fan igual que amb `GET`: dins d'una corrutina i comprovant `isSuccessful`.
+
+```kotlin
+fun creaItem(nom: String, descripcio: String) {
+    viewModelScope.launch {
+        try {
+            val response = ItemAPI.API().creaItem(ItemNou(nom, descripcio))
+
+            if (response.isSuccessful) {
+                val itemCreat = response.body()
+                Log.d("API", "Item creat amb id ${itemCreat?.id}")
+            } else {
+                Log.e("API", "Error HTTP: ${response.code()}")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            Log.e("API", "Error de connexió", e)
+        } catch (e: Exception) {
+            Log.e("API", "Error inesperat", e)
+        }
+    }
+}
+
+fun esborraItem(id: Int) {
+    viewModelScope.launch {
+        try {
+            val response = ItemAPI.API().esborraItem(id)
+
+            if (response.isSuccessful) {
+                Log.d("API", "Item $id esborrat")
+            } else {
+                Log.e("API", "Error HTTP: ${response.code()}")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            Log.e("API", "Error de connexió", e)
+        } catch (e: Exception) {
+            Log.e("API", "Error inesperat", e)
+        }
+    }
+}
+```
+
+El significat de cada `catch` està explicat a l'[exemple d'ús amb GET](#64-exemple-dus-en-un-viewmodel).
+
+
+## 8. Veure les peticions al Logcat (logging-interceptor)
+
+Un **interceptor** és una peça de codi per on passen totes les peticions i respostes. El [`HttpLoggingInterceptor`](https://github.com/square/okhttp/tree/master/okhttp-logging-interceptor) les escriu al Logcat, i així podem veure exactament quin JSON enviem i què ens contesta el servidor.
+
+Cal la dependència `logging-interceptor`, que ja hem afegit a l'[apartat 3](#3-dependencies-necessaries).
+
+### 8.1 Afegir l'interceptor
+
+Creem l'interceptor, l'afegim a un client `OkHttpClient` i indiquem a Retrofit que faci servir aquest client:
+
+```kotlin
+class ItemAPI {
+    companion object {
+        private var mItemAPI: ItemService? = null
+
+        @Synchronized
+        fun API(): ItemService {
+            if (mItemAPI == null) {
+
+                val gsondateformat = GsonBuilder()
+                    .setDateFormat("yyyy-MM-dd'T'HH:mm:ss")
+                    .create()
+
+                // Interceptor que escriu les peticions i respostes al Logcat
+                val logging = HttpLoggingInterceptor().apply {
+                    level = HttpLoggingInterceptor.Level.BODY
+                }
+
+                val client = OkHttpClient.Builder()
+                    .addInterceptor(logging)
+                    .build()
+
+                mItemAPI = Retrofit.Builder()
+                    .addConverterFactory(GsonConverterFactory.create(gsondateformat))
+                    .baseUrl("https://oracleitic.mooo.com/")
+                    .client(client) // Afegeix el client
+                    .build()
+                    .create(ItemService::class.java)
+            }
+            return mItemAPI!!
+        }
+    }
+}
+```
+
+Imports necessaris:
+
+```kotlin
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+```
+
+### 8.2 Nivells de detall
+
+| Nivell | Què mostra |
+|---|---|
+| `NONE` | Res |
+| `BASIC` | Mètode, URL i codi de resposta |
+| `HEADERS` | L'anterior i les capçaleres |
+| `BODY` | L'anterior i el body de la petició i de la resposta |
+
+### 8.3 Què es veu al Logcat
+
+Filtrant per `okhttp`, en crear un item veurem una cosa semblant a:
+
+```
+--> POST https://oracleitic.mooo.com/items/
+Content-Type: application/json; charset=UTF-8
+
+{"nom":"Item 3","descripcio":"Descripció del tercer item"}
+--> END POST
+
+<-- 201 Created https://oracleitic.mooo.com/items/ (120ms)
+
+{"id":3,"nom":"Item 3","descripcio":"Descripció del tercer item"}
+<-- END HTTP
+```
+
+Les línies amb `-->` són el que enviem, i les línies amb `<--` el que rebem.
+
+!!! warning "Només per a debug"
+    Amb el nivell `BODY` s'escriuen al Logcat totes les dades, incloses contrasenyes i tokens. Abans de publicar l'aplicació cal treure l'interceptor o posar el nivell `NONE`.
+
+
+## 9. Retrofit sense certificats (NOMES PER A DEBUG)
 
 Si utilitzem una API, i aquesta no està configurada amb certificats vàlids, Retrofit no ens connectarà.
 
@@ -347,7 +566,7 @@ import javax.net.ssl.X509TrustManager
 ```
 
 
-## 8. Altra informació
+## 10. Altra informació
 
 - [Anotadors](../Kotlin/anotadors.md)
 - [Corrutines](../Kotlin/coroutines.md)
