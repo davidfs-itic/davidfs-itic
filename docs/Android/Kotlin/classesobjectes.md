@@ -200,6 +200,68 @@ fun calcula(op: Operacio): Int {
     }
 }
 ```
+
+### Sealed class amb paràmetres comuns
+
+Quan tots els casos comparteixen alguna dada, es declara al constructor de la sealed class. Cada subclasse la rep i la passa a la classe pare, i a més pot afegir les seves pròpies dades.
+
+Per exemple, totes les notificacions tenen un títol i un missatge, però cada tipus necessita una informació diferent:
+
+```kotlin
+sealed class Notificacio(
+    val titol: String,
+    val missatge: String
+) {
+    class Email(
+        titol: String,
+        missatge: String,
+        val destinatari: String
+    ) : Notificacio(titol, missatge)
+
+    class Sms(
+        titol: String,
+        missatge: String,
+        val telefon: String
+    ) : Notificacio(titol, missatge)
+
+    class Push(
+        titol: String,
+        missatge: String
+    ) : Notificacio(titol, missatge)
+}
+```
+
+- `titol` i `missatge` porten `val` només a la classe pare, que és on es defineixen les propietats.
+- A les subclasses no porten `val`, perquè només es reben per passar-los al pare.
+- `destinatari` i `telefon` porten `val` perquè són propietats pròpies de cada subclasse.
+
+Els paràmetres comuns es poden fer servir directament, sense saber de quin tipus és la notificació. Per accedir als paràmetres propis cal comprovar el tipus amb `when`:
+
+```kotlin
+fun envia(notificacio: Notificacio) {
+    // Comú a totes les notificacions
+    println("${notificacio.titol}: ${notificacio.missatge}")
+
+    // Específic de cada tipus
+    when (notificacio) {
+        is Notificacio.Email -> println("Email enviat a ${notificacio.destinatari}")
+        is Notificacio.Sms -> println("SMS enviat al ${notificacio.telefon}")
+        is Notificacio.Push -> println("Notificació push enviada")
+    }
+}
+```
+
+Com que totes són de tipus `Notificacio`, les podem guardar en una mateixa llista:
+
+```kotlin
+val pendents: List<Notificacio> = listOf(
+    Notificacio.Email("Benvinguda", "Gràcies per registrar-te", "joan@exemple.com"),
+    Notificacio.Sms("Codi", "El teu codi és 1234", "600123456"),
+    Notificacio.Push("Avís", "Tens un missatge nou")
+)
+
+pendents.forEach { envia(it) }
+```
 ## Interfícies
 
 - Proporcionen un contracte al qual les classes s'hi han d'adherir (han d'implementar els mètodes)
